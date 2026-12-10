@@ -1,24 +1,28 @@
 import { useEffect, useState, useCallback } from "react";
 import type { ChangeHistoryEntry } from "../lib/types";
 import * as data from "../lib/data";
+import { useAuth } from "../lib/auth";
 import { Button } from "./ui";
 import { formatDateRange, getCurrentBiweeklyStart, addDays } from "../lib/helpers";
 
 export default function HistoryTab() {
+  const { activeSite } = useAuth();
+  const siteId = activeSite?.id ?? "";
   const [history, setHistory] = useState<ChangeHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    if (!siteId) return;
     try {
-      const h = await data.fetchChangeHistory();
+      const h = await data.fetchChangeHistory(siteId);
       setHistory(h);
     } catch (e) {
       setError(String(e));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [siteId]);
 
   useEffect(() => { load(); }, [load]);
 

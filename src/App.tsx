@@ -81,6 +81,12 @@ function App() {
     window.setTimeout(() => setToast(""), 2400);
   }, []);
 
+  // Each cost center is its own workspace: go back to the Team tab when switching
+  const activeSiteId = activeSite?.id;
+  useEffect(() => {
+    if (activeSiteId) setView("team");
+  }, [activeSiteId]);
+
   const { createSite } = useAuth();
 
   async function handleCreateSite() {

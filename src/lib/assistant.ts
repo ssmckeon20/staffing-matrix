@@ -22,21 +22,22 @@ export interface ScheduleContext {
   volumePlans: Record<string, VolumePlan>;
   holidays: CompanyHoliday[];
   dates: Date[];
+  siteId: string | null;
 }
 
-export async function loadContext(dates: Date[]): Promise<ScheduleContext> {
+export async function loadContext(siteId: string, dates: Date[]): Promise<ScheduleContext> {
   const [groups, members, assignments, holidays] = await Promise.all([
-    data.fetchGroups(),
-    data.fetchAllMembers(),
-    data.fetchAllAssignmentsInRange(dates[0], dates[dates.length - 1]),
-    data.fetchCompanyHolidays(),
+    data.fetchGroups(siteId),
+    data.fetchAllMembers(siteId),
+    data.fetchAllAssignmentsInRange(siteId, dates[0], dates[dates.length - 1]),
+    data.fetchCompanyHolidays(siteId),
   ]);
   const volumePlans: Record<string, VolumePlan> = {};
   for (const g of groups) {
     const vp = await data.fetchVolumePlan(g.id);
     if (vp) volumePlans[g.id] = vp;
   }
-  return { groups, members, assignments, volumePlans, holidays, dates };
+  return { groups, members, assignments, volumePlans, holidays, dates, siteId };
 }
 
 function dateLabel(dateISO: string): string {
@@ -95,7 +96,7 @@ function buildProposalFromAI(ctx: ScheduleContext, aiProposal: EdgeFunctionPropo
           status: "Scheduled",
           is_published: false,
         });
-        await data.logChange(`Moved ${member.name} from ${aiProposal.fromDate} to ${aiProposal.toDate} via AI Assistant`, "Assistant");
+        await data.logChange(`Moved ${member.name} from ${aiProposal.fromDate} to ${aiProposal.toDate} via AI Assistant`, "Assistant", "Admin", ctx.siteId);
         return `Moved ${member.name} to ${dateLabel(aiProposal.toDate!)}.`;
       },
     };
@@ -116,7 +117,7 @@ function buildProposalFromAI(ctx: ScheduleContext, aiProposal: EdgeFunctionPropo
         for (const a of shifts) {
           await data.deleteShiftAssignment(member.id, a.assignment_date);
         }
-        await data.logChange(`Removed ${member.name} from ${shifts.length} shift(s) via AI Assistant`, "Assistant");
+        await data.logChange(`Removed ${member.name} from ${shifts.length} shift(s) via AI Assistant`, "Assistant", "Admin", ctx.siteId);
         return `Removed ${member.name} from ${shifts.length} shift${shifts.length === 1 ? "" : "s"}.`;
       },
     };
@@ -136,7 +137,7 @@ function buildProposalFromAI(ctx: ScheduleContext, aiProposal: EdgeFunctionPropo
           status: "Off",
           is_published: false,
         });
-        await data.logChange(`Marked ${member.name} as Off on ${aiProposal.date} via AI Assistant`, "Assistant");
+        await data.logChange(`Marked ${member.name} as Off on ${aiProposal.date} via AI Assistant`, "Assistant", "Admin", ctx.siteId);
         return `Marked ${member.name} as Off on ${dateLabel(aiProposal.date!)}.`;
       },
     };

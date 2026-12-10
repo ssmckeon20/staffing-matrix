@@ -24,7 +24,8 @@ interface SharedDateProps {
 }
 
 export default function MatrixTab({ toast, viewType, setViewType, rangeStart, setRangeStart, payPeriodStart, setPayPeriodStart }: { toast: ToastFn } & SharedDateProps) {
-  const { canEdit } = useAuth();
+  const { canEdit, activeSite } = useAuth();
+  const siteId = activeSite?.id ?? "";
   const isAdmin = canEdit;
   const [groups, setGroups] = useState<AssignmentGroup[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -146,8 +147,9 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
   const rangeEnd = dates[dates.length - 1];
 
   const loadAll = useCallback(async () => {
+    if (!siteId) return;
     try {
-      const [g, m, holidays] = await Promise.all([data.fetchGroups(), data.fetchAllMembers(), data.fetchCompanyHolidays()]);
+      const [g, m, holidays] = await Promise.all([data.fetchGroups(siteId), data.fetchAllMembers(siteId), data.fetchCompanyHolidays(siteId)]);
       setGroups(g);
       setMembers(m);
       setHolidays(holidays);
@@ -175,9 +177,21 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [siteId]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  // Reset per-workspace selection/editing state when switching cost centers
+  useEffect(() => {
+    setSelectedGroup("");
+    setCollapsedHours(new Set());
+    setPendingRowMembers(new Map());
+    setUndoStack([]);
+    setHasDraftChanges(false);
+    setEditorOpen(false);
+    setAssignPanel(null);
+    setError("");
+  }, [siteId]);
 
   // Holiday lookup by ISO date for the By Shift grid header/cells
   const holidayByDate: Record<string, CompanyHoliday> = Object.fromEntries(
@@ -225,9 +239,10 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
 
   // Reload all-groups assignments when date range changes (independent of selected group)
   useEffect(() => {
+    if (!siteId) return;
     (async () => {
       try {
-        const allA = await data.fetchAllAssignmentsInRange(dates[0], rangeEnd);
+        const allA = await data.fetchAllAssignmentsInRange(siteId, dates[0], rangeEnd);
         setAllAssignments(allA);
       } catch (e) { setError(String(e)); }
     })();
@@ -310,7 +325,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
   const refreshAssignments = async () => {
     const [groupA, allA] = await Promise.all([
       data.fetchShiftAssignments(selectedGroup, dates[0], rangeEnd),
-      data.fetchAllAssignmentsInRange(dates[0], rangeEnd),
+      data.fetchAllAssignmentsInRange(siteId, dates[0], rangeEnd),
     ]);
     setAssignments(groupA);
     setAllAssignments(allA);
@@ -667,7 +682,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
           shift_override_break: (editStatus === "Scheduled" || editStatus === "Premium Pay") ? editLunchBreak : null,
         });
       }
-      await data.logChange(`Updated ${editingMember.name}'s shift on ${editingDate} in ${currentGroup?.name}${datesToSave.length > 1 ? ` (${datesToSave.length} days)` : ""}`, "Matrix");
+      await data.logChange(`Updated ${editingMember.name}'s shift on ${editingDate} in ${currentGroup?.name}${datesToSave.length > 1 ? ` (${datesToSave.length} days)` : ""}`, "Matrix", "Admin", siteId);
       const a = await data.fetchShiftAssignments(selectedGroup, dates[0], rangeEnd);
       setAssignments(a);
       setHasDraftChanges(true);
@@ -733,7 +748,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
     if (!editingMember) return;
     const prior = getMemberAssignment(editingMember.id, editingDate);
     await data.deleteShiftAssignment(editingMember.id, editingDate);
-    await data.logChange(`Removed ${editingMember.name}'s shift on ${editingDate}`, "Matrix");
+    await data.logChange(`Removed ${editingMember.name}'s shift on ${editingDate}`, "Matrix", "Admin", siteId);
     const a = await refreshAssignments();
     setHasDraftChanges(true);
     if (prior) {
@@ -791,7 +806,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
         is_published: false,
         borrowed_from_group_id: member.group_id !== selectedGroup ? member.group_id : null,
       });
-      await data.logChange(`Assigned ${member.name} to ${formatHour24(hour)} shift on ${dateISO} in ${currentGroup?.name}`, "Matrix");
+      await data.logChange(`Assigned ${member.name} to ${formatHour24(hour)} shift on ${dateISO} in ${currentGroup?.name}`, "Matrix", "Admin", siteId);
       const a = await data.fetchShiftAssignments(selectedGroup, dates[0], rangeEnd);
       setAssignments(a);
       setHasDraftChanges(true);
@@ -823,13 +838,13 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
   const handleSaveDraft = async () => {
     if (!canEdit) return;
     // Draft assignments are already saved to DB; just log it
-    await data.logChange(`Saved draft for ${currentGroup?.name}`, "Save Draft");
+    await data.logChange(`Saved draft for ${currentGroup?.name}`, "Save Draft", "Admin", siteId);
     toast("Draft saved");
   };
 
   const handlePublish = async () => {
     if (!currentGroup || !canEdit) return;
-    await data.publishSchedule(selectedGroup, currentGroup.name, dates[0], rangeEnd);
+    await data.publishSchedule(selectedGroup, currentGroup.name, dates[0], rangeEnd, siteId);
     if (typeof localStorage !== "undefined") localStorage.removeItem(`slotAdj_${selectedGroup}`);
     setSlotAdjustments({});
     const a = await refreshAssignments();
@@ -861,7 +876,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
       hourly_volume: vpVolume,
       manual_staff: vpManualStaff,
     });
-    await data.logChange(`Updated volume plan for ${currentGroup?.name}`, "Volume Plan");
+    await data.logChange(`Updated volume plan for ${currentGroup?.name}`, "Volume Plan", "Admin", siteId);
     toast("Volume plan saved");
   };
 
@@ -899,7 +914,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
         `Imported ${stats.rowsImported.toLocaleString()} rows${stats.rowsSkipped > 0 ? ` (${stats.rowsSkipped.toLocaleString()} skipped)` : ""} covering ${stats.dateFrom} to ${stats.dateTo}.` +
         (vpAutoVolume || vpAutoWeekend ? " Expected volume and weekend multiplier were updated automatically." : "")
       );
-      await data.logChange(`Imported ${stats.rowsImported} rows of operational data for ${currentGroup?.name}`, "Volume Plan");
+      await data.logChange(`Imported ${stats.rowsImported} rows of operational data for ${currentGroup?.name}`, "Volume Plan", "Admin", siteId);
     } catch (e) {
       setImportError(`Could not read the file: ${String(e)}`);
     } finally {
@@ -1010,7 +1025,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
         return;
       }
       await data.createTemplate(selectedGroup, name, lengthDays, start.getDay(), userId, rows);
-      await data.logChange(`Saved schedule template "${name}" for ${currentGroup?.name} (${lengthDays} days)`, "Template");
+      await data.logChange(`Saved schedule template "${name}" for ${currentGroup?.name} (${lengthDays} days)`, "Template", "Admin", siteId);
       const refreshed = await data.fetchTemplates(selectedGroup);
       setTemplates(refreshed);
       setSaveTemplateOpen(false);
@@ -1050,7 +1065,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
           };
         });
       await data.replaceTemplateRows(pendingReplaceTemplate.id, rows);
-      await data.logChange(`Replaced schedule template "${name}" for ${currentGroup?.name}`, "Template");
+      await data.logChange(`Replaced schedule template "${name}" for ${currentGroup?.name}`, "Template", "Admin", siteId);
       setPendingReplaceTemplate(null);
       setSaveTemplateOpen(false);
       toast(`Template "${name}" replaced`);
@@ -1099,7 +1114,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
       const { data: userData } = await supabase.auth.getUser();
       const userId = userData.user?.id ?? null;
       await data.createTemplate(selectedGroup, name, lengthDays, start.getDay(), userId, rows);
-      await data.logChange(`Saved schedule template "${name}" for ${currentGroup?.name}`, "Template");
+      await data.logChange(`Saved schedule template "${name}" for ${currentGroup?.name}`, "Template", "Admin", siteId);
       const refreshed = await data.fetchTemplates(selectedGroup);
       setTemplates(refreshed);
       setPendingReplaceTemplate(null);
@@ -1159,7 +1174,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
         }
         setRangeStart(anchor);
       }
-      await data.logChange(`Applied template "${template.name}" to ${currentGroup?.name}`, "Template");
+      await data.logChange(`Applied template "${template.name}" to ${currentGroup?.name}`, "Template", "Admin", siteId);
       setTemplatesModalOpen(false);
       toast(`Applied template "${template.name}" — ${created} shifts created`);
     } catch (e) {
@@ -1174,7 +1189,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
     setTemplatesBusy(true);
     try {
       await data.deleteTemplate(template.id);
-      await data.logChange(`Deleted schedule template "${template.name}"`, "Template");
+      await data.logChange(`Deleted schedule template "${template.name}"`, "Template", "Admin", siteId);
       const refreshed = await data.fetchTemplates(selectedGroup);
       setTemplates(refreshed);
       toast(`Template "${template.name}" deleted`);
@@ -1190,7 +1205,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
     const startISO = formatDateISO(dates[0]);
     const endISO = formatDateISO(rangeEnd);
     await data.deleteAllAssignmentsInRange(selectedGroup, startISO, endISO);
-    await data.logChange(`Cleared all assignments for ${currentGroup?.name} for ${startISO} to ${endISO}`, "Matrix");
+    await data.logChange(`Cleared all assignments for ${currentGroup?.name} for ${startISO} to ${endISO}`, "Matrix", "Admin", siteId);
     const a = await refreshAssignments();
     setHasDraftChanges(a.length > 0);
     setUndoStack([]);
@@ -1540,7 +1555,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
                                           return next;
                                         });
                                         if (hadShift) {
-                                          await data.logChange(`Removed ${member.name} from ${formatHour24(hour)} line in ${currentGroup?.name}`, "Matrix");
+                                          await data.logChange(`Removed ${member.name} from ${formatHour24(hour)} line in ${currentGroup?.name}`, "Matrix", "Admin", siteId);
                                           const a = await refreshAssignments();
                                           setHasDraftChanges(true);
                                           setUndoStack((prev) => [...prev, {

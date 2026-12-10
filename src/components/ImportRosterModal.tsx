@@ -7,13 +7,14 @@ import { createMember } from "../lib/data";
 interface ImportRosterModalProps {
   groups: AssignmentGroup[];
   existingMembers: TeamMember[];
+  siteId: string;
   onClose: () => void;
   onImported: () => void;
 }
 
 type Phase = "upload" | "preview" | "importing" | "done";
 
-export default function ImportRosterModal({ groups, existingMembers, onClose, onImported }: ImportRosterModalProps) {
+export default function ImportRosterModal({ groups, existingMembers, siteId, onClose, onImported }: ImportRosterModalProps) {
   const [phase, setPhase] = useState<Phase>("upload");
   const [parsedRows, setParsedRows] = useState<ParsedRosterRow[]>([]);
   const [skipped, setSkipped] = useState(0);
@@ -84,7 +85,7 @@ export default function ImportRosterModal({ groups, existingMembers, onClose, on
           overtime_threshold: 40,
           hourly_rate: row.hourly_rate,
           notes: null,
-        });
+        }, siteId);
         created++;
         if (row.employee_id) existingIds.add(row.employee_id);
       } catch {

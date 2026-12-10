@@ -18,29 +18,44 @@ import type {
 } from "./types";
 import { formatDateISO } from "./helpers";
 
-export async function logChange(actionText: string, category: string = "General", userName: string = "Admin") {
+// Every row belongs to exactly one cost center (site_id). Tabs pass the active
+// cost center id in, so reads only return that workspace's rows and
+// workspace-level writes (notes, holidays, history) are stamped with it.
+
+export async function logChange(actionText: string, category: string = "General", userName: string = "Admin", siteId: string | null = null) {
   await supabase.from("change_history").insert({
     action_text: actionText,
     user_name: userName,
     category,
+    site_id: siteId,
   });
 }
 
-export async function fetchGroups(): Promise<AssignmentGroup[]> {
+export async function fetchGroups(siteId: string): Promise<AssignmentGroup[]> {
   const { data, error } = await supabase
     .from("assignment_groups")
     .select("*")
+    .eq("site_id", siteId)
     .order("display_order", { ascending: true });
   if (error) throw error;
   return data || [];
 }
 
-export async function createGroup(name: string, hoursStart: string, hoursEnd: string): Promise<AssignmentGroup> {
-  const { data: groups } = await supabase.from("assignment_groups").select("display_order");
+export async function createGroup(
+  siteId: string,
+  name: string,
+  hoursStart: string,
+  hoursEnd: string
+): Promise<AssignmentGroup> {
+  const { data: groups } = await supabase
+    .from("assignment_groups")
+    .select("display_order")
+    .eq("site_id", siteId);
   const maxOrder = groups && groups.length > 0 ? Math.max(...groups.map((g: AssignmentGroup) => g.display_order)) : -1;
   const { data, error } = await supabase
     .from("assignment_groups")
     .insert({
+      site_id: siteId,
       name,
       hours_of_service_start: hoursStart,
       hours_of_service_end: hoursEnd,
@@ -62,7 +77,7 @@ export async function createGroup(name: string, hoursStart: string, hoursEnd: st
   // Create published state
   await supabase.from("published_state").insert({ group_id: group.id });
 
-  await logChange(`Created assignment group "${name}"`, "Group");
+  await logChange(`Created assignment group "${name}"`, "Group", "Admin", siteId);
   return group;
 }
 
@@ -77,49 +92,51 @@ export async function updateGroup(id: string, updates: Partial<AssignmentGroup>)
   return data as AssignmentGroup;
 }
 
-export async function deleteGroup(id: string, name: string) {
+export async function deleteGroup(id: string, name: string, siteId: string | null = null) {
   await supabase.from("volume_plans").delete().eq("group_id", id);
   await supabase.from("published_state").delete().eq("group_id", id);
   await supabase.from("fte_budgets").delete().eq("group_id", id);
   await supabase.from("shift_assignments").delete().eq("group_id", id);
   await supabase.from("team_members").delete().eq("group_id", id);
   await supabase.from("assignment_groups").delete().eq("id", id);
-  await logChange(`Deleted assignment group "${name}"`, "Group");
+  await logChange(`Deleted assignment group "${name}"`, "Group", "Admin", siteId);
 }
 
-export async function fetchMembers(groupId?: string): Promise<TeamMember[]> {
-  let query = supabase.from("team_members").select("*").order("display_order", { ascending: true });
+export async function fetchMembers(siteId: string, groupId?: string): Promise<TeamMember[]> {
+  let query = supabase.from("team_members").select("*").eq("site_id", siteId).order("display_order", { ascending: true });
   if (groupId) query = query.eq("group_id", groupId);
   const { data, error } = await query;
   if (error) throw error;
   return data || [];
 }
 
-export async function fetchAllMembers(): Promise<TeamMember[]> {
-  return fetchMembers();
+export async function fetchAllMembers(siteId: string): Promise<TeamMember[]> {
+  return fetchMembers(siteId);
 }
 
-export async function createMember(member: Omit<TeamMember, "id" | "created_at" | "updated_at" | "display_order">): Promise<TeamMember> {
+export async function createMember(member: Omit<TeamMember, "id" | "created_at" | "updated_at" | "display_order">, siteId: string): Promise<TeamMember> {
   const { data: members } = await supabase
     .from("team_members")
     .select("display_order")
+    .eq("site_id", siteId)
     .eq("group_id", member.group_id);
   const maxOrder = members && members.length > 0 ? Math.max(...members.map((m: TeamMember) => m.display_order)) : -1;
   const { data, error } = await supabase
     .from("team_members")
-    .insert({ ...member, display_order: maxOrder + 1 })
+    .insert({ ...member, site_id: siteId, display_order: maxOrder + 1 })
     .select()
     .single();
   if (error) throw error;
   const created = data as TeamMember;
-  await logChange(`Added team member "${created.name}"`, "Team");
+  await logChange(`Added team member "${created.name}"`, "Team", "Admin", siteId);
   return created;
 }
 
 export async function updateMember(id: string, updates: Partial<TeamMember>) {
+  const { site_id: _site, ...rest } = updates as Partial<TeamMember> & { site_id?: string };
   const { data, error } = await supabase
     .from("team_members")
-    .update({ ...updates, updated_at: new Date().toISOString() })
+    .update({ ...rest, updated_at: new Date().toISOString() })
     .eq("id", id)
     .select()
     .single();
@@ -127,11 +144,11 @@ export async function updateMember(id: string, updates: Partial<TeamMember>) {
   return data as TeamMember;
 }
 
-export async function deleteMember(id: string, name: string) {
+export async function deleteMember(id: string, name: string, siteId: string | null = null) {
   await supabase.from("shift_assignments").delete().eq("member_id", id);
   await supabase.from("schedule_highlights").delete().eq("member_id", id);
   await supabase.from("team_members").delete().eq("id", id);
-  await logChange(`Removed team member "${name}"`, "Team");
+  await logChange(`Removed team member "${name}"`, "Team", "Admin", siteId);
 }
 
 export async function fetchShiftAssignments(
@@ -152,6 +169,7 @@ export async function fetchShiftAssignments(
 }
 
 export async function fetchAllAssignmentsInRange(
+  siteId: string,
   startDate: Date,
   endDate: Date
 ): Promise<ShiftAssignment[]> {
@@ -160,6 +178,7 @@ export async function fetchAllAssignmentsInRange(
   const { data, error } = await supabase
     .from("shift_assignments")
     .select("*")
+    .eq("site_id", siteId)
     .gte("assignment_date", startISO)
     .lte("assignment_date", endISO);
   if (error) throw error;
@@ -167,6 +186,7 @@ export async function fetchAllAssignmentsInRange(
 }
 
 export async function fetchPublishedAssignments(
+  siteId: string,
   startDate: Date,
   endDate: Date
 ): Promise<ShiftAssignment[]> {
@@ -175,6 +195,7 @@ export async function fetchPublishedAssignments(
   const { data, error } = await supabase
     .from("shift_assignments")
     .select("*")
+    .eq("site_id", siteId)
     .eq("is_published", true)
     .gte("assignment_date", startISO)
     .lte("assignment_date", endISO);
@@ -292,14 +313,24 @@ export async function upsertFteBudget(groupId: string, budgetedFte: number) {
   }
 }
 
-export async function fetchScheduleNote(): Promise<ScheduleNote | null> {
-  const { data, error } = await supabase.from("schedule_notes").select("*").limit(1).maybeSingle();
+export async function fetchScheduleNote(siteId: string): Promise<ScheduleNote | null> {
+  const { data, error } = await supabase
+    .from("schedule_notes")
+    .select("*")
+    .eq("site_id", siteId)
+    .limit(1)
+    .maybeSingle();
   if (error) throw error;
   return data;
 }
 
-export async function upsertScheduleNote(noteText: string) {
-  const existing = await supabase.from("schedule_notes").select("*").limit(1).maybeSingle();
+export async function upsertScheduleNote(siteId: string, noteText: string) {
+  const existing = await supabase
+    .from("schedule_notes")
+    .select("*")
+    .eq("site_id", siteId)
+    .limit(1)
+    .maybeSingle();
   if (existing.data) {
     const { data, error } = await supabase
       .from("schedule_notes")
@@ -312,7 +343,7 @@ export async function upsertScheduleNote(noteText: string) {
   } else {
     const { data, error } = await supabase
       .from("schedule_notes")
-      .insert({ note_text: noteText })
+      .insert({ site_id: siteId, note_text: noteText })
       .select()
       .single();
     if (error) throw error;
@@ -320,8 +351,11 @@ export async function upsertScheduleNote(noteText: string) {
   }
 }
 
-export async function fetchHighlights(): Promise<ScheduleHighlight[]> {
-  const { data, error } = await supabase.from("schedule_highlights").select("*");
+export async function fetchHighlights(siteId: string): Promise<ScheduleHighlight[]> {
+  const { data, error } = await supabase
+    .from("schedule_highlights")
+    .select("*")
+    .eq("site_id", siteId);
   if (error) throw error;
   return data || [];
 }
@@ -340,10 +374,11 @@ export async function toggleHighlight(memberId: string, date: string) {
   }
 }
 
-export async function fetchChangeHistory(): Promise<ChangeHistoryEntry[]> {
+export async function fetchChangeHistory(siteId: string): Promise<ChangeHistoryEntry[]> {
   const { data, error } = await supabase
     .from("change_history")
     .select("*")
+    .eq("site_id", siteId)
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw error;
@@ -360,7 +395,7 @@ export async function fetchPublishedState(groupId: string): Promise<PublishedSta
   return data;
 }
 
-export async function publishSchedule(groupId: string, groupName: string, startDate: Date, endDate: Date) {
+export async function publishSchedule(groupId: string, groupName: string, startDate: Date, endDate: Date, siteId: string | null = null) {
   const startISO = formatDateISO(startDate);
   const endISO = formatDateISO(endDate);
 
@@ -379,10 +414,10 @@ export async function publishSchedule(groupId: string, groupName: string, startD
     .update({ last_published_at: new Date().toISOString(), last_published_by: "Admin" })
     .eq("group_id", groupId);
 
-  await logChange(`Posted schedule for "${groupName}"`, "Post");
+  await logChange(`Posted schedule for "${groupName}"`, "Post", "Admin", siteId);
 }
 
-export async function revertToLastPublished(groupId: string, groupName: string, startDate: Date, endDate: Date) {
+export async function revertToLastPublished(groupId: string, groupName: string, startDate: Date, endDate: Date, siteId: string | null = null) {
   const startISO = formatDateISO(startDate);
   const endISO = formatDateISO(endDate);
 
@@ -395,32 +430,24 @@ export async function revertToLastPublished(groupId: string, groupName: string, 
     .gte("assignment_date", startISO)
     .lte("assignment_date", endISO);
 
-  await logChange(`Reverted "${groupName}" to last posted schedule`, "Revert");
+  await logChange(`Reverted "${groupName}" to last posted schedule`, "Revert", "Admin", siteId);
 }
 
-export async function fetchAllGroupData(groupId: string) {
-  const [members, volumePlan, fteBudget, publishedState] = await Promise.all([
-    fetchMembers(groupId),
-    fetchVolumePlan(groupId),
-    fetchFteBudget(groupId),
-    fetchPublishedState(groupId),
-  ]);
-  return { members, volumePlan, fteBudget, publishedState };
-}
-
-export async function fetchCompanyHolidays(): Promise<CompanyHoliday[]> {
+export async function fetchCompanyHolidays(siteId: string): Promise<CompanyHoliday[]> {
   const { data, error } = await supabase
     .from("company_holidays")
     .select("*")
+    .eq("site_id", siteId)
     .order("holiday_date", { ascending: true });
   if (error) throw error;
   return data || [];
 }
 
-export async function upsertCompanyHoliday(holidayDate: string, name: string): Promise<CompanyHoliday> {
+export async function upsertCompanyHoliday(siteId: string, holidayDate: string, name: string): Promise<CompanyHoliday> {
   const existing = await supabase
     .from("company_holidays")
     .select("*")
+    .eq("site_id", siteId)
     .eq("holiday_date", holidayDate)
     .maybeSingle();
   if (existing.data) {
@@ -435,17 +462,18 @@ export async function upsertCompanyHoliday(holidayDate: string, name: string): P
   }
   const { data, error } = await supabase
     .from("company_holidays")
-    .insert({ holiday_date: holidayDate, name })
+    .insert({ site_id: siteId, holiday_date: holidayDate, name })
     .select()
     .single();
   if (error) throw error;
   return data as CompanyHoliday;
 }
 
-export async function deleteCompanyHoliday(holidayDate: string) {
+export async function deleteCompanyHoliday(siteId: string, holidayDate: string) {
   const { error } = await supabase
     .from("company_holidays")
     .delete()
+    .eq("site_id", siteId)
     .eq("holiday_date", holidayDate);
   if (error) throw error;
 }

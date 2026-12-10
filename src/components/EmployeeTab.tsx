@@ -20,7 +20,8 @@ interface SharedDateProps {
 }
 
 export default function EmployeeTab({ toast, viewType, setViewType, rangeStart, setRangeStart, payPeriodStart }: { toast: ToastFn } & SharedDateProps) {
-  const { canEdit } = useAuth();
+  const { canEdit, activeSite } = useAuth();
+  const siteId = activeSite?.id ?? "";
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [groups, setGroups] = useState<AssignmentGroup[]>([]);
   const [assignments, setAssignments] = useState<ShiftAssignment[]>([]);
@@ -51,14 +52,15 @@ export default function EmployeeTab({ toast, viewType, setViewType, rangeStart, 
   const prevPeriodStart = addDays(prevPeriodEnd, -(dates.length - 1));
 
   const loadAll = useCallback(async () => {
+    if (!siteId) return;
     try {
       const [m, g, a, h, n, hol] = await Promise.all([
-        data.fetchAllMembers(),
-        data.fetchGroups(),
-        data.fetchPublishedAssignments(dates[0], rangeEnd),
-        data.fetchHighlights(),
-        data.fetchScheduleNote(),
-        data.fetchCompanyHolidays(),
+        data.fetchAllMembers(siteId),
+        data.fetchGroups(siteId),
+        data.fetchPublishedAssignments(siteId, dates[0], rangeEnd),
+        data.fetchHighlights(siteId),
+        data.fetchScheduleNote(siteId),
+        data.fetchCompanyHolidays(siteId),
       ]);
       setMembers(m);
       setGroups(g);
@@ -69,7 +71,7 @@ export default function EmployeeTab({ toast, viewType, setViewType, rangeStart, 
       setNoteText(n?.note_text || "");
       setSelectedGroupIds(new Set(g.map((grp) => grp.id)));
 
-      const prev = await data.fetchPublishedAssignments(prevPeriodStart, prevPeriodEnd);
+      const prev = await data.fetchPublishedAssignments(siteId, prevPeriodStart, prevPeriodEnd);
       setPrevAssignments(prev);
 
       const allGroups = await Promise.all(g.map((grp) => data.fetchPublishedState(grp.id)));
@@ -83,16 +85,22 @@ export default function EmployeeTab({ toast, viewType, setViewType, rangeStart, 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [siteId]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  // Reset workspace-scoped filters when switching cost centers
+  useEffect(() => {
+    setSelectedGroupIds(new Set());
+    setError("");
+  }, [siteId]);
 
   useEffect(() => {
     if (dates.length > 0) {
       (async () => {
         const [a, prev] = await Promise.all([
-          data.fetchPublishedAssignments(dates[0], rangeEnd),
-          data.fetchPublishedAssignments(prevPeriodStart, prevPeriodEnd),
+          data.fetchPublishedAssignments(siteId, dates[0], rangeEnd),
+          data.fetchPublishedAssignments(siteId, prevPeriodStart, prevPeriodEnd),
         ]);
         setAssignments(a);
         setPrevAssignments(prev);
@@ -138,7 +146,7 @@ export default function EmployeeTab({ toast, viewType, setViewType, rangeStart, 
   const toggleHighlight = async (memberId: string, dateISO: string) => {
     if (!canEdit) return;
     await data.toggleHighlight(memberId, dateISO);
-    const h = await data.fetchHighlights();
+    const h = await data.fetchHighlights(siteId);
     setHighlights(h);
   };
 
@@ -163,7 +171,7 @@ export default function EmployeeTab({ toast, viewType, setViewType, rangeStart, 
 
   const saveNote = async () => {
     if (!canEdit) return;
-    const n = await data.upsertScheduleNote(noteText);
+    const n = await data.upsertScheduleNote(siteId, noteText);
     setNote(n);
     toast("Schedule note saved");
   };

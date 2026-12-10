@@ -8,7 +8,8 @@ import { detectHolidayName } from "../lib/holidayDetect";
 import ImportRosterModal from "./ImportRosterModal";
 
 export default function TeamTab() {
-  const { canEdit } = useAuth();
+  const { canEdit, activeSite } = useAuth();
+  const siteId = activeSite?.id ?? "";
   const [groups, setGroups] = useState<AssignmentGroup[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,8 +45,9 @@ export default function TeamTab() {
   const [mNotes, setMNotes] = useState("");
 
   const loadAll = useCallback(async () => {
+    if (!siteId) return;
     try {
-      const [g, m, h] = await Promise.all([data.fetchGroups(), data.fetchAllMembers(), data.fetchCompanyHolidays()]);
+      const [g, m, h] = await Promise.all([data.fetchGroups(siteId), data.fetchAllMembers(siteId), data.fetchCompanyHolidays(siteId)]);
       setGroups(g);
       setMembers(m);
       setHolidays(h);
@@ -54,9 +56,20 @@ export default function TeamTab() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [siteId]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  // Reset local editing state when switching cost centers
+  useEffect(() => {
+    setEditingGroup(null);
+    setCreatingGroup(false);
+    setEditingMember(null);
+    setAddingMember(false);
+    setMemberSearch("");
+    setConfirmDeleteGroup(null);
+    setError("");
+  }, [siteId]);
 
   const dutyClass = (groupId: string) => {
     const idx = groups.findIndex((g) => g.id === groupId);
@@ -76,7 +89,7 @@ export default function TeamTab() {
     const name = newGroupName.trim();
     if (!name) return;
     try {
-      await data.createGroup(name, newGroupStart, newGroupEnd);
+      await data.createGroup(siteId, name, newGroupStart, newGroupEnd);
       setCreatingGroup(false);
       setNewGroupName("");
       await loadAll();
@@ -91,7 +104,7 @@ export default function TeamTab() {
         hours_of_service_start: editingGroup.hours_of_service_start,
         hours_of_service_end: editingGroup.hours_of_service_end,
       });
-      await data.logChange(`Updated assignment group "${editingGroup.name}"`, "Group");
+      await data.logChange(`Updated assignment group "${editingGroup.name}"`, "Group", "Admin", siteId);
       setEditingGroup(null);
       await loadAll();
     } catch (e) { setError(String(e)); }
@@ -100,7 +113,7 @@ export default function TeamTab() {
   const handleDeleteGroup = async () => {
     if (!confirmDeleteGroup || !canEdit) return;
     try {
-      await data.deleteGroup(confirmDeleteGroup.id, confirmDeleteGroup.name);
+      await data.deleteGroup(confirmDeleteGroup.id, confirmDeleteGroup.name, siteId);
       setConfirmDeleteGroup(null);
       await loadAll();
     } catch (e) { setError(String(e)); }
@@ -120,7 +133,7 @@ export default function TeamTab() {
         overtime_threshold: mOvertime,
         hourly_rate: mRate,
         notes: mNotes.trim() || null,
-      });
+      }, siteId);
       setAddingMember(false);
       resetMemberForm();
       await loadAll();
@@ -157,7 +170,7 @@ export default function TeamTab() {
         hourly_rate: editingMember.hourly_rate || 0,
         notes: editingMember.notes?.trim() || null,
       });
-      await data.logChange(`Updated team member "${editingMember.name}"`, "Team");
+      await data.logChange(`Updated team member "${editingMember.name}"`, "Team", "Admin", siteId);
       setEditingMember(null);
       setConfirmRemoveMember(false);
       await loadAll();
@@ -167,7 +180,7 @@ export default function TeamTab() {
   const handleRemoveMember = async () => {
     if (!editingMember || !canEdit) return;
     try {
-      await data.deleteMember(editingMember.id, editingMember.name);
+      await data.deleteMember(editingMember.id, editingMember.name, siteId);
       setEditingMember(null);
       setConfirmRemoveMember(false);
       await loadAll();
@@ -188,11 +201,11 @@ export default function TeamTab() {
     const existing = holidayByDate(dateISO);
     try {
       if (existing) {
-        await data.deleteCompanyHoliday(dateISO);
+        await data.deleteCompanyHoliday(siteId, dateISO);
         setHolidays((prev) => prev.filter((h) => h.holiday_date !== dateISO));
       } else {
         const name = detectHolidayName(date) || "Holiday";
-        const saved = await data.upsertCompanyHoliday(dateISO, name);
+        const saved = await data.upsertCompanyHoliday(siteId, dateISO, name);
         setHolidays((prev) => [...prev, saved].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date)));
         setRenamingHoliday(saved);
       }
@@ -203,7 +216,7 @@ export default function TeamTab() {
     if (!renamingHoliday || !canEdit) return;
     const name = renamingHoliday.name.trim() || "Holiday";
     try {
-      const saved = await data.upsertCompanyHoliday(renamingHoliday.holiday_date, name);
+      const saved = await data.upsertCompanyHoliday(siteId, renamingHoliday.holiday_date, name);
       setHolidays((prev) => prev.map((h) => (h.holiday_date === saved.holiday_date ? saved : h)));
       setRenamingHoliday(null);
     } catch (e) { setError(String(e)); }
@@ -351,7 +364,7 @@ export default function TeamTab() {
                 <span className="holiday-list-date">{new Date(h.holiday_date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</span>
                 <button className="team-chip-delete" onClick={async () => {
                   try {
-                    await data.deleteCompanyHoliday(h.holiday_date);
+                    await data.deleteCompanyHoliday(siteId, h.holiday_date);
                     setHolidays((prev) => prev.filter((x) => x.holiday_date !== h.holiday_date));
                   } catch (e) { setError(String(e)); }
                 }} title="Remove holiday"><Icon name="x" size={12} /></button>
@@ -525,7 +538,7 @@ export default function TeamTab() {
               onCancel={() => setPendingGroupChange(null)}
               onConfirm={async () => {
                 await data.updateMember(pendingGroupChange.member.id, { group_id: pendingGroupChange.targetGroupId });
-                await data.logChange(`Moved ${pendingGroupChange.member.name} from ${pendingGroupChange.sourceGroupName} to ${pendingGroupChange.targetGroupName}`, "Team");
+                await data.logChange(`Moved ${pendingGroupChange.member.name} from ${pendingGroupChange.sourceGroupName} to ${pendingGroupChange.targetGroupName}`, "Team", "Admin", siteId);
                 setPendingGroupChange(null);
                 setEditingMember(null);
                 setConfirmRemoveMember(false);
@@ -654,7 +667,7 @@ export default function TeamTab() {
               onCancel={() => setPendingGroupChange(null)}
               onConfirm={async () => {
                 await data.updateMember(pendingGroupChange.member.id, { group_id: pendingGroupChange.targetGroupId });
-                await data.logChange(`Moved ${pendingGroupChange.member.name} from ${pendingGroupChange.sourceGroupName} to ${pendingGroupChange.targetGroupName}`, "Group");
+                await data.logChange(`Moved ${pendingGroupChange.member.name} from ${pendingGroupChange.sourceGroupName} to ${pendingGroupChange.targetGroupName}`, "Group", "Admin", siteId);
                 setPendingGroupChange(null);
                 await loadAll();
                 setEditingGroup((prev) => prev ? { ...prev } : null);
@@ -705,6 +718,7 @@ export default function TeamTab() {
         <ImportRosterModal
           groups={groups}
           existingMembers={members}
+          siteId={siteId}
           onClose={() => setShowImportRoster(false)}
           onImported={loadAll}
         />

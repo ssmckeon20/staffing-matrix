@@ -22,7 +22,8 @@ const EXAMPLES = [
 ];
 
 export default function AgentTab() {
-  const { canEdit } = useAuth();
+  const { canEdit, activeSite } = useAuth();
+  const siteId = activeSite?.id ?? "";
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -45,6 +46,13 @@ export default function AgentTab() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, thinking]);
 
+  // Drop cached schedule context when switching cost centers
+  useEffect(() => {
+    ctxRef.current = null;
+    setMessages([]);
+    setError("");
+  }, [siteId]);
+
   const sendMessage = async (raw: string) => {
     const question = raw.trim();
     if (!question || thinking) return;
@@ -54,7 +62,7 @@ export default function AgentTab() {
     setThinking(true);
     try {
       if (!ctxRef.current) {
-        ctxRef.current = await loadContext(dates);
+        ctxRef.current = await loadContext(siteId, dates);
       }
       const history = messages.map((m) => ({ role: m.role, text: m.text }));
       const answer = await answerQuestion(question, ctxRef.current, history);
