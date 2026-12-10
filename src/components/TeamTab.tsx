@@ -1,10 +1,11 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import type { AssignmentGroup, TeamMember, CompanyHoliday } from "../lib/types";
 import * as data from "../lib/data";
 import { useAuth } from "../lib/auth";
 import { Icon, Button, Modal, ConfirmBanner, type IconName } from "./ui";
 import { GROUP_COLORS, GROUP_COLOR_HEX, compactShift, inputToShiftTime, timeToInput, hoursLabel, formatDateISO } from "../lib/helpers";
 import { detectHolidayName } from "../lib/holidayDetect";
+import { standardHolidaysForYear } from "../lib/standardHolidays";
 import ImportRosterModal from "./ImportRosterModal";
 
 export default function TeamTab() {
@@ -33,6 +34,13 @@ export default function TeamTab() {
   const [holidays, setHolidays] = useState<CompanyHoliday[]>([]);
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
   const [renamingHoliday, setRenamingHoliday] = useState<CompanyHoliday | null>(null);
+
+  // Standard holidays applier state
+  const [showStdHolidays, setShowStdHolidays] = useState(false);
+  const [stdYear, setStdYear] = useState(new Date().getFullYear());
+  const [stdBusy, setStdBusy] = useState(false);
+  const [stdError, setStdError] = useState("");
+  const [stdSuccess, setStdSuccess] = useState("");
 
   // Add member form state
   const [mName, setMName] = useState("");
@@ -222,6 +230,29 @@ export default function TeamTab() {
     } catch (e) { setError(String(e)); }
   };
 
+  const stdHolidays = useMemo(() => standardHolidaysForYear(stdYear), [stdYear]);
+  const existingHolidayDates = new Set(holidays.map((h) => h.holiday_date));
+  const newStdHolidays = stdHolidays.filter((h) => !existingHolidayDates.has(h.date));
+
+  const applyStdHolidays = async () => {
+    if (!canEdit || newStdHolidays.length === 0) return;
+    setStdBusy(true);
+    setStdError("");
+    try {
+      const added: CompanyHoliday[] = [];
+      for (const h of newStdHolidays) {
+        added.push(await data.upsertCompanyHoliday(siteId, h.date, h.name));
+      }
+      setHolidays((prev) => [...prev, ...added].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date)));
+      await data.logChange(`Applied ${added.length} standard holidays for ${stdYear}`, "Holidays", "Admin", siteId);
+      setStdSuccess(`Added ${added.length} standard ${stdYear} holidays to this cost center.`);
+    } catch (e) {
+      setStdError(String((e as Error).message ?? e));
+    } finally {
+      setStdBusy(false);
+    }
+  };
+
   const calYear = calMonth.getFullYear();
   const calMonthIdx = calMonth.getMonth();
   const firstWeekday = new Date(calYear, calMonthIdx, 1).getDay();
@@ -317,7 +348,10 @@ export default function TeamTab() {
       <div className="team-mgmt-section">
         <div className="team-mgmt-header">
           <h3>Company Holidays</h3>
-          <span className="team-group-count">{holidays.length} defined</span>
+          <div className="holiday-header-actions">
+            <Button icon="calendar" onClick={() => { setShowStdHolidays(true); setStdError(""); setStdSuccess(""); }} disabled={!canEdit}>Apply standard holidays</Button>
+            <span className="team-group-count">{holidays.length} defined</span>
+          </div>
         </div>
         <div className="holiday-layout">
           <div className="holiday-cal">
@@ -714,6 +748,50 @@ export default function TeamTab() {
           <p className="holiday-modal-hint">This name will appear above the date column in the By Shift grid and on the posted, printable Employee Schedule.</p>
         </Modal>
       )}
+      {showStdHolidays && (
+        <Modal
+          title="Apply standard holidays"
+          subtitle="Add the standard US holiday calendar to this cost center. Holidays already defined are skipped."
+          onClose={() => setShowStdHolidays(false)}
+          footer={
+            <>
+              <div />
+              <div className="modal-actions-right">
+                <Button onClick={() => setShowStdHolidays(false)}>Close</Button>
+                <Button variant="primary" icon="check" onClick={applyStdHolidays} disabled={stdBusy || newStdHolidays.length === 0}>
+                  {stdBusy ? "Applying…" : `Add ${newStdHolidays.length} holiday${newStdHolidays.length !== 1 ? "s" : ""}`}
+                </Button>
+              </div>
+            </>
+          }
+        >
+          {stdError && <div className="error-banner"><Icon name="alert" size={14} /> {stdError}</div>}
+          {stdSuccess && <div className="success-banner"><Icon name="check" size={16} /> {stdSuccess}</div>}
+          <div className="dept-field">
+            <label>Year</label>
+            <select value={stdYear} onChange={(e) => { setStdYear(Number(e.target.value)); setStdSuccess(""); }}>
+              {[0, 1, 2].map((offset) => {
+                const y = new Date().getFullYear() + offset;
+                return <option key={y} value={y}>{y}</option>;
+              })}
+            </select>
+          </div>
+          <div className="std-holiday-list">
+            {stdHolidays.map((h) => {
+              const exists = existingHolidayDates.has(h.date);
+              return (
+                <div key={h.date} className={`std-holiday-row ${exists ? "exists" : ""}`}>
+                  <Icon name={exists ? "check" : "calendar"} size={13} />
+                  <strong>{h.name}</strong>
+                  <span>{new Date(h.date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</span>
+                  {exists && <em>already defined</em>}
+                </div>
+              );
+            })}
+          </div>
+        </Modal>
+      )}
+
       {showImportRoster && (
         <ImportRosterModal
           groups={groups}
