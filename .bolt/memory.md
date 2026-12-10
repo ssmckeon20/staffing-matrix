@@ -4,40 +4,35 @@
 
 - Internal scheduling/shift management application ("Shiftline") for teams, shifts, and coverage data
 - Also manages people, access, and cost centers; authenticated users; sign-in is landing page
-- AI assistant feature helps users ask open-ended questions about schedules
-- Each cost center is intended to act as its own fully separate workspace/page
+- AI assistant feature answers open-ended questions about schedules
+- Each cost center acts as its own fully separate workspace/page
 
 ## Brand personality & voice
 
-- Functional, utility-focused internal tool; UI text uses clear, direct labels
+- Functional, utility-focused internal tool; clear, direct UI labels
 
 ## Visual design & UX direction
 
-- **Stack**: Vite + React; Supabase for auth and data
-- **Auth UI**: `AuthScreen` as landing/login; email/password fields; forgot-password inline form
-- **Navigation**: Bottom-left user click-menu hosts admin tools (People & access, Delete a cost center, Change password); cost center selection/switching exists in the app
-- **Workspace layout**: Tabbed sections (Team tab, schedules, templates, holidays, notes, history, staffing details)
-- **Modals**: Modal + success confirmation pattern (e.g. `ChangePasswordModal`); used for cost center creation flow
-- **Chat UI**: Existing chat interface for AI assistant; preserved during AI upgrade
-- **Components**: Reusable `Button`; success/error feedback via `.success-banner` / `.error-banner` in `index.css`
-- **Icons**: Custom icon set referenced by name (e.g. "lock", "check")
-- **Styling**: Plain CSS in `index.css`, class-based (no framework)
+- **Stack**: Vite + React; Supabase for auth and data; plain class-based CSS in `index.css` (no framework)
+- **Auth UI**: `AuthScreen` landing/login; email/password; inline forgot-password form
+- **Navigation**: Bottom-left user menu hosts admin tools (People & access, Delete a cost center, Change password); cost center selection/switching in-app
+- **Workspace layout**: Tabbed sections (Team tab, Staffing Matrix, Employee Schedule, templates, holidays, notes, Change History)
+- **Modals**: Modal + success confirmation pattern (e.g. `ChangePasswordModal`); used for cost center creation
+- **Chat UI**: Existing assistant chat interface; drops cached schedule data on cost center switch
+- **Components**: Reusable `Button`; feedback via `.success-banner` / `.error-banner`; custom icons by name (e.g. "lock", "check")
 
 ## Decisions, constraints & rationale
 
-- **Cost center isolation** (active work): currently creating a cost center reuses the existing team/data view — user requires each cost center to be a fresh, separate Shiftline page with its own team, employees, schedules, templates, holidays, notes, and history; new cost centers must open empty
-- Plan: selected cost center must drive the entire workspace; clear/reset data, filters, selected team, and views when switching; new cost center becomes active workspace on creation; data scoped to current cost center; role boundaries respected (admins/owners limited to their cost centers, viewers read-only)
-- **Supabase auth**: Built-in methods for password flows (`resetPasswordForEmail`, `updateUser`); no custom backend
-- **AI upgrade**: Replacing keyword-matching assistant logic with Gemini 2.5 Flash via server-side edge function; edge function receives schedule data + user question, returns AI response
-- **Schedule data packaging**: Team, shifts, and coverage data compressed into compact summary for AI context
-- **Proposal/approval system**: Existing system for AI-suggested changes; preserved during upgrade
-- Supabase defaults accepted for email templates and password validation
+- **Cost center isolation (implemented)**: All data reads filtered by active cost center; workspace-level writes (teams, schedules, holidays, notes, history) stamped with `site id`; holidays/notes/history have per-cost-center storage with DB policies restricted to member cost centers; old "allow all" holidays policies removed. UI state (editors, filters, selected groups, collapsed rows) resets on switch. New cost centers start empty (first-run style); existing data preserved with original cost center.
+- Migration note communicated: pre-existing roster stays under its original cost center only; moving data between cost centers requires re-creation.
+- **Supabase auth**: Built-in password flows (`resetPasswordForEmail`, `updateUser`); no custom backend; defaults accepted for email templates/validation
+- **AI upgrade**: Gemini 2.5 Flash via server-side Supabase edge function; schedule data compressed into compact summary as context; existing proposal/approval system preserved
+- Templates already carried a site id, simplifying scoping
 
 ## Open questions & assumptions
 
-- Data model currently may not associate teams/schedules with a cost center — scoping strategy (per-cost-center IDs vs. filtering) not yet confirmed
-- Existing data migration: whether pre-existing cost centers need retroactive data separation is unresolved
-- Supabase project assumed configured with auth and password reset email templates
-- Password validation rules unspecified; relies on Supabase defaults; no client-side strength meter defined
-- Edge function deployment details and Supabase function configuration not yet confirmed
-- Gemini API rate limits, error-handling strategy, and token/cost budget not established
+- User hasn't yet verified the create-and-switch flow in the live UI (only build + DB policy checks done)
+- Whether existing data ever needs retroactive reassignment to other cost centers (told user it requires re-creation)
+- Supabase project assumed configured with password reset email templates
+- Edge function deployment/configuration details not yet confirmed
+- Gemini rate limits, error-handling strategy, token/cost budget not established
