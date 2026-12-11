@@ -187,7 +187,7 @@ export const slotEndForHour = (hour: number, shiftLengthHours: number = 8.5) => 
 
 export const GROUP_COLORS = ["tc0", "tc1", "tc2", "tc3", "tc4", "tc5"];
 export const GROUP_COLOR_HEX: Record<string, string> = {
-  tc0: "#2563eb",
+  tc0: "#3f3f46",
   tc1: "#0891b2",
   tc2: "#059669",
   tc3: "#d97706",

@@ -1,9 +1,17 @@
 import { useState } from "react";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
-import { Icon } from "../components/ui";
+import { Icon, type IconName } from "../components/ui";
 
 type Mode = "sign-in" | "sign-up" | "setup";
+
+const LANDING_FEATURES: { icon: IconName; title: string; text: string }[] = [
+  { icon: "team", title: "Team roster & groups", text: "Keep staff, job-duty groups, training status, and overtime rules in one place." },
+  { icon: "sliders", title: "Staffing matrix", text: "Build shift coverage across the whole cycle at a glance, group by group." },
+  { icon: "print", title: "Employee schedule", text: "Publish a clean, printable schedule with holidays and totals built in." },
+  { icon: "sparkles", title: "AI assistant", text: "Ask open-ended questions about coverage and get answers from live schedule data." },
+  { icon: "history", title: "Change history", text: "Every edit is logged, and each publish captures a snapshot you can revert to." },
+];
 
 interface ClaimableSite { id: string; name: string; cost_center_number: string }
 
@@ -186,8 +194,37 @@ export default function AuthScreen({ mode, hasInvite }: { mode: Mode; hasInvite:
   }
 
   return (
-    <div className="auth-screen">
-      <div className="auth-card">
+    <div className="auth-screen landing">
+      <aside className="landing-hero">
+        <div className="landing-hero-brand">
+          <div className="brand-mark"><Icon name="layout" size={20} /></div>
+          <span>Shiftline</span>
+        </div>
+        <div className="landing-hero-body">
+          <p className="landing-eyebrow">Staffing &amp; shift management</p>
+          <h1>The schedule your department can actually keep up with.</h1>
+          <p className="landing-hero-lede">
+            Shiftline is an internal tool for building and staffing shift schedules.
+            Each cost center gets its own workspace with a shared team roster, a
+            coverage matrix, a printable employee schedule, and an AI assistant
+            that answers questions about it all.
+          </p>
+          <div className="landing-features">
+            {LANDING_FEATURES.map((f) => (
+              <div className="landing-feature" key={f.title}>
+                <div className="landing-feature-icon"><Icon name={f.icon} size={17} /></div>
+                <div>
+                  <strong>{f.title}</strong>
+                  <span>{f.text}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="landing-footnote">Every cost center is its own private workspace. Sign in to continue.</p>
+      </aside>
+      <div className="landing-panel">
+        <div className="auth-card">
         <div className="auth-brand">
           <div className="brand-mark"><Icon name="layout" size={20} /></div>
           <span>Shiftline</span>
@@ -245,6 +282,7 @@ export default function AuthScreen({ mode, hasInvite }: { mode: Mode; hasInvite:
         <button className="button button-primary auth-submit" onClick={handleSubmit} disabled={busy}>
           {busy ? "Please wait…" : tab === "sign-in" ? "Sign in" : "Create Account"}
         </button>
+        </div>
       </div>
 
       {forgotOpen && (
