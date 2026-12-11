@@ -312,6 +312,18 @@ input, select {
   padding-top: 8px;
 }
 
+.sidebar-guide {
+  padding: 0 0 8px;
+}
+
+.sidebar-is-collapsed .sidebar-guide span {
+  display: none;
+}
+
+.sidebar-is-collapsed .sidebar-guide .nav-item {
+  justify-content: center;
+}
+
 .user-card {
   display: flex;
   align-items: center;
@@ -2186,6 +2198,106 @@ input, select {
   letter-spacing: 0.04em;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* ========== Guide tab ========== */
+.guide-intro-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-light);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 20px;
+}
+.guide-intro-icon {
+  color: var(--primary);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.guide-intro-card p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+  margin: 0;
+}
+.guide-intro-card strong {
+  color: var(--text);
+}
+.guide-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+.guide-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.guide-nav-btn:hover {
+  border-color: var(--text-3);
+  color: var(--text);
+}
+.guide-nav-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.guide-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+  animation: fadeIn 0.15s ease;
+}
+.guide-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.guide-section-head svg {
+  color: var(--primary);
+}
+.guide-section-head h2 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.guide-section-intro {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+  margin: 0 0 18px;
+}
+.guide-items {
+  display: flex;
+  flex-direction: column;
+}
+.guide-item {
+  padding: 14px 0;
+  border-top: 1px solid var(--border-light);
+}
+.guide-item strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.guide-item p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+  margin: 0;
 }
 
 /* ========== Modals ========== */

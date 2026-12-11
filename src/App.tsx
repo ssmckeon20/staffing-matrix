@@ -5,6 +5,7 @@ import MatrixTab from "./components/MatrixTab";
 import EmployeeTab from "./components/EmployeeTab";
 import HistoryTab from "./components/HistoryTab";
 import AgentTab from "./components/AgentTab";
+import GuideTab from "./components/GuideTab";
 import AccessModal from "./components/AccessModal";
 import DeleteSiteModal from "./components/DeleteSiteModal";
 import ChangePasswordModal from "./components/ChangePasswordModal";
@@ -15,7 +16,7 @@ import { supabase } from "./lib/supabase";
 import type { ViewType } from "./lib/types";
 import { getCurrentBiweeklyStart, formatDateISO } from "./lib/helpers";
 
-type View = "team" | "matrix" | "employee" | "history" | "agent";
+type View = "team" | "matrix" | "employee" | "history" | "agent" | "guide";
 
 const NAV_ITEMS: { view: View; label: string; icon: IconName; title: string }[] = [
   { view: "team", label: "Team", icon: "team", title: "Team management" },
@@ -196,6 +197,16 @@ function App() {
           </button>
         </nav>
         <div className="sidebar-bottom">
+          <div className="sidebar-guide">
+            <button
+              className={view === "guide" ? "nav-item active" : "nav-item"}
+              onClick={() => setView("guide")}
+              title="How to use Shiftline"
+            >
+              <Icon name="lightbulb" />
+              <span>Guide &amp; FAQ</span>
+            </button>
+          </div>
           <div
             className="user-card"
             onClick={() => setUserMenuOpen((o) => !o)}
@@ -285,6 +296,7 @@ function App() {
         )}
         {view === "history" && <HistoryTab />}
         {view === "agent" && <AgentTab />}
+        {view === "guide" && <GuideTab />}
       </main>
 
       {showAccess && <AccessModal onClose={() => setShowAccess(false)} />}
