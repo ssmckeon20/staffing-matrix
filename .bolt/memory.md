@@ -10,16 +10,19 @@
 ## Brand personality & voice
 
 - Functional, utility-focused internal tool; clear, direct UI labels
+- Landing page doubles as product overview — user values communicating what the app does, not just a login box
 
 ## Visual design & UX direction
 
 - **Stack**: Vite + React; Supabase for auth and data; plain class-based CSS in `index.css` (no framework)
-- **Auth UI**: `AuthScreen` landing/login; email/password; inline forgot-password form
+- **Theme color (changed)**: Blue fully removed in favor of a neutral graphite palette (dark gray/zinc tones) for buttons, links, highlights, and the primary group color; matches the dark hero panel. Alternates (warm gray, other neutrals) offered if graphite feels too stark
+- **Auth/landing UI**: `AuthScreen` is now a full-page split layout — dark graphite overview panel on the left explaining Shiftline (shift scheduling, one private workspace per cost center) with five feature highlights (team roster, staffing matrix, printable employee schedule, AI assistant, change history); sign-in/sign-up box on the right. On narrow screens the overview stacks above the form and collapses to a compact version
+- **Auth flows**: email/password; inline forgot-password form
 - **Navigation**: Bottom-left user menu hosts admin tools (People & access, Delete a cost center, Change password); cost center selection/switching in-app
 - **Workspace layout**: Tabbed sections (Team tab, Staffing Matrix, Employee Schedule, templates, holidays, notes, Change History)
-- **Modals**: Modal + success confirmation pattern (e.g. `ChangePasswordModal`); used for cost center creation; also for picker/preview dialogs
+- **Modals**: Modal + success confirmation pattern (e.g. `ChangePasswordModal`); used for cost center creation and picker/preview dialogs
 - **Chat UI**: Existing assistant chat interface; drops cached schedule data on cost center switch
-- **Components**: Reusable `Button`; feedback via `.success-banner` / `.error-banner`; custom icons by name (e.g. "lock", "check"); green check used to indicate "already defined" states
+- **Components**: Reusable `Button`; feedback via `.success-banner` / `.error-banner`; custom icons by name (e.g. "lock", "check"); green check indicates "already defined" states
 
 ## Decisions, constraints & rationale
 
@@ -27,11 +30,13 @@
 - **Standard holidays library (implemented)**: Shared generator producing standard US federal holidays for any year, with weekend-to-observed-day shifting (Fri/Mon). "Apply standard holidays" button in Team tab holidays section opens a year picker (current + next two years) with date preview; idempotent — already-defined holidays shown with check and skipped, never duplicated. Each cost center gets its own copy (consistent with isolation). Especially useful for new empty cost centers.
 - **Supabase auth**: Built-in password flows (`resetPasswordForEmail`, `updateUser`); no custom backend; defaults accepted for email templates/validation
 - **AI upgrade**: Gemini 2.5 Flash via server-side Supabase edge function; schedule data compressed into compact summary as context; existing proposal/approval system preserved
+- **No-blue constraint**: User explicitly excluded blue as theme color; any future accent changes must stay neutral
 - Templates already carried a site id, simplifying scoping
 
 ## Open questions & assumptions
 
-- User hasn't yet verified the create-and-switch flow or the apply-standard-holidays flow in the live UI (only build + DB policy checks done)
+- User hasn't yet verified the new landing page, the create-and-switch flow, or the apply-standard-holidays flow in the live UI
+- Whether graphite is the final neutral choice (warm gray offered as alternative) is unconfirmed
 - Whether existing data ever needs retroactive reassignment to other cost centers (told user it requires re-creation)
 - Supabase project assumed configured with password reset email templates
 - Edge function deployment/configuration details not yet confirmed
