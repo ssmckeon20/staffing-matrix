@@ -4472,14 +4472,6 @@ input, select {
   background: #fafafa;
   color: #0f766e;
 }
-.landing-photo {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 14px;
-  margin-bottom: 32px;
-  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.28);
-}
 .landing-hero-body {
   max-width: 560px;
 }
@@ -4569,9 +4561,6 @@ input, select {
   }
   .landing-hero h1 {
     font-size: 27px;
-  }
-  .landing-photo {
-    margin-bottom: 24px;
   }
   .landing-hero-lede {
     font-size: 14px;
