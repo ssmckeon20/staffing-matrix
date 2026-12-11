@@ -201,13 +201,18 @@ export default function AuthScreen({ mode, hasInvite }: { mode: Mode; hasInvite:
           <span>Shiftline</span>
         </div>
         <div className="landing-hero-body">
-          <p className="landing-eyebrow">Staffing &amp; shift management</p>
-          <h1>The schedule your department can actually keep up with.</h1>
+          <img
+            className="landing-photo"
+            src="https://images.pexels.com/photos/6129644/pexels-photo-6129644.jpeg?auto=compress&cs=tinysrgb&w=1200"
+            alt="Doctors and nurses talking together in a hospital hallway"
+          />
+          <p className="landing-eyebrow">Staffing &amp; shift management for healthcare teams</p>
+          <h1>Scheduling that keeps your whole department covered.</h1>
           <p className="landing-hero-lede">
-            Shiftline is an internal tool for building and staffing shift schedules.
-            Each cost center gets its own workspace with a shared team roster, a
-            coverage matrix, a printable employee schedule, and an AI assistant
-            that answers questions about it all.
+            Shiftline gives hospital cost centers one place to manage staff, build
+            shift coverage, publish printable schedules, and answer staffing
+            questions in seconds — so coordinators spend less time in
+            spreadsheets and more time on patient care.
           </p>
           <div className="landing-features">
             {LANDING_FEATURES.map((f) => (
