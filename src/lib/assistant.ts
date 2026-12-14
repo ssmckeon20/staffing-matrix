@@ -157,45 +157,6 @@ export async function answerQuestion(
   ctx: ScheduleContext,
   conversationHistory?: { role: string; text: string }[],
 ): Promise<AssistantAnswer> {
-  const scheduleData = {
-    groups: ctx.groups.map((g) => ({
-      id: g.id,
-      name: g.name,
-      hours_start: g.hours_of_service_start,
-      hours_end: g.hours_of_service_end,
-    })),
-    members: ctx.members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      group_id: m.group_id,
-      hourly_rate: m.hourly_rate || 0,
-      overtime_threshold: m.overtime_threshold,
-      weekly_hours: m.expected_weekly_hours,
-    })),
-    assignments: ctx.assignments.map((a) => ({
-      member_id: a.member_id,
-      group_id: a.group_id,
-      date: a.assignment_date,
-      shift_start: a.shift_start,
-      shift_end: a.shift_end,
-      status: a.status,
-    })),
-    volumePlans: ctx.groups.map((g) => {
-      const vp = ctx.volumePlans[g.id];
-      return {
-        group_id: g.id,
-        enabled: vp?.enabled || false,
-        productivity_rate: vp?.productivity_rate || 0,
-        weekend_multiplier: vp?.weekend_multiplier || 0,
-        hourly_volume: vp?.hourly_volume || [],
-        manual_staff: vp?.manual_staff || [],
-      };
-    }),
-    holidays: ctx.holidays.map((h) => ({ date: h.holiday_date, name: h.name })),
-    periodStart: formatDateISO(ctx.dates[0]),
-    periodEnd: formatDateISO(ctx.dates[ctx.dates.length - 1]),
-  };
-
   const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-assistant`;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -208,7 +169,13 @@ export async function answerQuestion(
   const response = await fetch(apiUrl, {
     method: "POST",
     headers,
-    body: JSON.stringify({ question, scheduleData, conversationHistory }),
+    body: JSON.stringify({
+      question,
+      siteId: ctx.siteId,
+      periodStart: formatDateISO(ctx.dates[0]),
+      periodEnd: formatDateISO(ctx.dates[ctx.dates.length - 1]),
+      conversationHistory,
+    }),
   });
 
   if (!response.ok) {
