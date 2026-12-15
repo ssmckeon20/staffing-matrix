@@ -59,6 +59,11 @@ export default function TeamTab() {
   const [diffError, setDiffError] = useState("");
   const [diffBusy, setDiffBusy] = useState(false);
 
+  // Collapsible management sections (groups / holidays / differentials)
+  const [openGroups, setOpenGroups] = useState(true);
+  const [openHolidays, setOpenHolidays] = useState(true);
+  const [openDiffs, setOpenDiffs] = useState(true);
+
   // Add member form state
   const [mName, setMName] = useState("");
   const [mEmployeeId, setMEmployeeId] = useState("");
@@ -426,11 +431,18 @@ export default function TeamTab() {
       {/* Assignment Groups Section */}
       <div className="team-mgmt-section">
         <div className="team-mgmt-header">
-          <h3>Assignment Groups</h3>
-          <button className="team-create-btn" onClick={() => { setCreatingGroup(true); setNewGroupName(""); setNewGroupStart("06:00"); setNewGroupEnd("22:00"); }}>
-            <Icon name="plus" size={13} />New Group
+          <button className="team-section-toggle" onClick={() => setOpenGroups((v) => !v)} aria-expanded={openGroups}>
+            <Icon name="chevronRight" size={14} />
+            <h3>Assignment Groups</h3>
           </button>
+          <div className="team-mgmt-header-actions">
+            <span className="team-group-count">{groups.length} group{groups.length !== 1 ? "s" : ""}</span>
+            <button className="team-create-btn" onClick={() => { setCreatingGroup(true); setNewGroupName(""); setNewGroupStart("06:00"); setNewGroupEnd("22:00"); }}>
+              <Icon name="plus" size={13} />New Group
+            </button>
+          </div>
         </div>
+        {openGroups && (
         <div className="team-chips-row">
           {groups.map((g, i) => (
             <div key={g.id} className={`team-chip-item ${GROUP_COLORS[i % GROUP_COLORS.length]}`}>
@@ -456,17 +468,24 @@ export default function TeamTab() {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Company Holidays Section */}
       <div className="team-mgmt-section">
         <div className="team-mgmt-header">
-          <h3>Company Holidays</h3>
+          <button className="team-section-toggle" onClick={() => setOpenHolidays((v) => !v)} aria-expanded={openHolidays}>
+            <Icon name="chevronRight" size={14} />
+            <h3>Company Holidays</h3>
+          </button>
           <div className="holiday-header-actions">
-            <Button icon="calendar" onClick={() => { setShowStdHolidays(true); setStdError(""); setStdSuccess(""); }} disabled={!canEdit}>Apply standard holidays</Button>
+            {openHolidays && (
+              <Button icon="calendar" onClick={() => { setShowStdHolidays(true); setStdError(""); setStdSuccess(""); }} disabled={!canEdit}>Apply standard holidays</Button>
+            )}
             <span className="team-group-count">{holidays.length} defined</span>
           </div>
         </div>
+        {openHolidays && (
         <div className="holiday-layout">
           <div className="holiday-cal">
             <div className="holiday-cal-header">
@@ -525,17 +544,25 @@ export default function TeamTab() {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Pay Differentials Section */}
       <div className="team-mgmt-section">
         <div className="team-mgmt-header">
-          <h3>Pay Differentials</h3>
+          <button className="team-section-toggle" onClick={() => setOpenDiffs((v) => !v)} aria-expanded={openDiffs}>
+            <Icon name="chevronRight" size={14} />
+            <h3>Pay Differentials</h3>
+          </button>
           <div className="holiday-header-actions">
-            <Button icon="plus" onClick={openAddDifferential} disabled={!canEdit}>New differential</Button>
+            {openDiffs && (
+              <Button icon="plus" onClick={openAddDifferential} disabled={!canEdit}>New differential</Button>
+            )}
             <span className="team-group-count">{differentials.filter((d) => d.enabled).length} active</span>
           </div>
         </div>
+        {openDiffs && (
+        <>
         <p className="holiday-cal-hint" style={{ marginBottom: "10px" }}>
           Differentials add pay automatically when a scheduled shift matches — a company holiday, a time
           frame (e.g. evenings), or days of the week. They are included in the Staffing Matrix labor
@@ -583,6 +610,8 @@ export default function TeamTab() {
             cancelLabel="Keep it"
             confirmLabel="Yes, delete"
           />
+        )}
+        </>
         )}
       </div>
 

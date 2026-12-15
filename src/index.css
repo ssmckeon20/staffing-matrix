@@ -1726,6 +1726,32 @@ input, select {
   font-weight: 700;
 }
 
+.team-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text);
+}
+.team-section-toggle svg {
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.team-section-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.team-section-toggle:hover h3 {
+  color: var(--primary);
+}
+.team-mgmt-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .team-create-btn {
   display: flex;
   align-items: center;
