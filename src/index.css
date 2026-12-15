@@ -3550,6 +3550,100 @@ input, select {
   line-height: 1.5;
 }
 
+/* Pay differentials */
+.diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.diff-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+.diff-item.disabled {
+  opacity: 0.55;
+}
+.diff-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  min-width: 0;
+}
+.diff-item-main strong {
+  font-size: 13px;
+  color: var(--text);
+}
+.diff-item-meta {
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.4;
+}
+.diff-toggle {
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  border: none;
+  background: var(--border);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s;
+  padding: 0;
+}
+.diff-toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: left 0.15s;
+}
+.diff-toggle.on {
+  background: var(--primary);
+}
+.diff-toggle.on .diff-toggle-knob {
+  left: 17px;
+}
+.diff-field-hint {
+  display: block;
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.5;
+  margin-top: 2px;
+}
+.diff-days-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+}
+.diff-day-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 11px;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.diff-day-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+
 /* Holiday columns in schedule grids (screen + print) */
 .employee-table th.holiday-col,
 .schedule-matrix th.holiday-col {

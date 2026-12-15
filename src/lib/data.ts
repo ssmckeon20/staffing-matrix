@@ -15,6 +15,9 @@ import type {
   ScheduleTemplateRow,
   ShiftStatus,
   PremiumPayType,
+  PayDifferential,
+  DifferentialTrigger,
+  DifferentialAmountType,
 } from "./types";
 import { formatDateISO } from "./helpers";
 
@@ -515,6 +518,92 @@ export async function deleteAllVolumeDataPoints(groupId: string) {
     .delete()
     .eq("group_id", groupId);
   if (error) throw error;
+}
+
+// ===== Pay Differentials =====
+
+export async function fetchPayDifferentials(siteId: string): Promise<PayDifferential[]> {
+  const { data, error } = await supabase
+    .from("pay_differentials")
+    .select("*")
+    .eq("site_id", siteId)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export interface DifferentialInput {
+  name: string;
+  trigger_type: DifferentialTrigger;
+  amount_type: DifferentialAmountType;
+  amount: number;
+  holiday_date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  days_of_week?: number[] | null;
+  enabled?: boolean;
+}
+
+export async function createPayDifferential(siteId: string, input: DifferentialInput): Promise<PayDifferential> {
+  const { data, error } = await supabase
+    .from("pay_differentials")
+    .insert({
+      site_id: siteId,
+      name: input.name,
+      trigger_type: input.trigger_type,
+      amount_type: input.amount_type,
+      amount: input.amount,
+      holiday_date: input.holiday_date ?? null,
+      start_time: input.start_time ?? null,
+      end_time: input.end_time ?? null,
+      days_of_week: input.days_of_week ?? null,
+      enabled: input.enabled ?? true,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  const created = data as PayDifferential;
+  await logChange(`Created pay differential "${created.name}"`, "Differential", "Admin", siteId);
+  return created;
+}
+
+export async function updatePayDifferential(id: string, input: DifferentialInput): Promise<PayDifferential> {
+  const { data, error } = await supabase
+    .from("pay_differentials")
+    .update({
+      name: input.name,
+      trigger_type: input.trigger_type,
+      amount_type: input.amount_type,
+      amount: input.amount,
+      holiday_date: input.holiday_date ?? null,
+      start_time: input.start_time ?? null,
+      end_time: input.end_time ?? null,
+      days_of_week: input.days_of_week ?? null,
+      enabled: input.enabled ?? true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as PayDifferential;
+}
+
+export async function setPayDifferentialEnabled(id: string, enabled: boolean): Promise<void> {
+  const { error } = await supabase
+    .from("pay_differentials")
+    .update({ enabled, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function deletePayDifferential(id: string, name: string, siteId: string | null = null) {
+  const { error } = await supabase
+    .from("pay_differentials")
+    .delete()
+    .eq("id", id);
+  if (error) throw error;
+  await logChange(`Deleted pay differential "${name}"`, "Differential", "Admin", siteId);
 }
 
 // ===== Schedule Templates =====

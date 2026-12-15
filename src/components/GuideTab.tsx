@@ -54,6 +54,10 @@ const SECTIONS: GuideSection[] = [
         q: "Company holidays",
         a: "Click dates on the calendar to mark or unmark holidays, and rename any holiday in the list. The \"Apply standard holidays\" button adds the standard US federal holidays for a chosen year in one click; holidays already defined are skipped, so it's safe to run again.",
       },
+      {
+        q: "Pay differentials",
+        a: "Differentials are automatic pay boosts applied in the Staffing Matrix whenever a scheduled shift matches: on a company holiday (pick which holiday and amount), during a time frame (\"by shift\", e.g. 18:00–22:00 evenings), or on chosen weekdays (\"by day\", e.g. weekends). Each can be a flat $/hr add-on or a percent of the employee's rate, and each has its own on/off toggle. For one-off cases, use the per-shift premium pay option in the matrix — it takes precedence over automatic differentials.",
+      },
     ],
   },
   {
@@ -82,6 +86,10 @@ const SECTIONS: GuideSection[] = [
       {
         q: "Premium pay & training status",
         a: "A shift can carry a premium pay type and amount (e.g. charge, on-call). Members marked In Training are excluded from coverage counts until switched to Productive.",
+      },
+      {
+        q: "Labor spend & differentials",
+        a: "The Labor Spend figure includes overtime, per-shift premium pay, and any automatic pay differentials defined on the Team tab. When a differential adds cost, the card shows the extra amount so you can see what the differentials are contributing.",
       },
     ],
   },

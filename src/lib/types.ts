@@ -2,6 +2,24 @@ export type MemberStatus = "Productive" | "Training" | "Vacation";
 export type ShiftStatus = "Scheduled" | "Off" | "PTO" | "LOA" | "Vacation" | "Training" | "Premium Pay";
 
 export type PremiumPayType = "base_plus" | "rate_plus_percent" | "other";
+export type DifferentialTrigger = "holiday" | "shift" | "day";
+export type DifferentialAmountType = "base_plus" | "rate_plus_percent";
+
+export interface PayDifferential {
+  id: string;
+  site_id: string;
+  name: string;
+  trigger_type: DifferentialTrigger;
+  amount_type: DifferentialAmountType;
+  amount: number;
+  holiday_date: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  days_of_week: number[] | null;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
 export type ViewType = "daily" | "weekly" | "bi-weekly" | "monthly" | "custom";
 export type MatrixMode = "schedule" | "volume";
 

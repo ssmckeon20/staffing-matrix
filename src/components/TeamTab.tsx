@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import type { AssignmentGroup, TeamMember, CompanyHoliday } from "../lib/types";
+import type { AssignmentGroup, TeamMember, CompanyHoliday, PayDifferential, DifferentialTrigger, DifferentialAmountType } from "../lib/types";
 import * as data from "../lib/data";
 import { useAuth } from "../lib/auth";
 import { Icon, Button, Modal, ConfirmBanner, type IconName } from "./ui";
 import { GROUP_COLORS, GROUP_COLOR_HEX, compactShift, inputToShiftTime, timeToInput, hoursLabel, formatDateISO } from "../lib/helpers";
 import { detectHolidayName } from "../lib/holidayDetect";
 import { standardHolidaysForYear } from "../lib/standardHolidays";
+import { differentialLabel } from "../lib/differentials";
 import ImportRosterModal from "./ImportRosterModal";
 
 export default function TeamTab() {
@@ -42,6 +43,22 @@ export default function TeamTab() {
   const [stdError, setStdError] = useState("");
   const [stdSuccess, setStdSuccess] = useState("");
 
+  // Pay differentials state
+  const [differentials, setDifferentials] = useState<PayDifferential[]>([]);
+  const [showDiffModal, setShowDiffModal] = useState(false);
+  const [editingDiff, setEditingDiff] = useState<PayDifferential | null>(null);
+  const [confirmDeleteDiff, setConfirmDeleteDiff] = useState<PayDifferential | null>(null);
+  const [diffName, setDiffName] = useState("");
+  const [diffTrigger, setDiffTrigger] = useState<DifferentialTrigger>("holiday");
+  const [diffAmountType, setDiffAmountType] = useState<DifferentialAmountType>("base_plus");
+  const [diffAmount, setDiffAmount] = useState(2);
+  const [diffHolidayDate, setDiffHolidayDate] = useState("");
+  const [diffStartTime, setDiffStartTime] = useState("18:00");
+  const [diffEndTime, setDiffEndTime] = useState("22:00");
+  const [diffDays, setDiffDays] = useState<Set<number>>(new Set());
+  const [diffError, setDiffError] = useState("");
+  const [diffBusy, setDiffBusy] = useState(false);
+
   // Add member form state
   const [mName, setMName] = useState("");
   const [mEmployeeId, setMEmployeeId] = useState("");
@@ -55,10 +72,16 @@ export default function TeamTab() {
   const loadAll = useCallback(async () => {
     if (!siteId) return;
     try {
-      const [g, m, h] = await Promise.all([data.fetchGroups(siteId), data.fetchAllMembers(siteId), data.fetchCompanyHolidays(siteId)]);
+      const [g, m, h, diffs] = await Promise.all([
+        data.fetchGroups(siteId),
+        data.fetchAllMembers(siteId),
+        data.fetchCompanyHolidays(siteId),
+        data.fetchPayDifferentials(siteId).catch(() => [] as PayDifferential[]),
+      ]);
       setGroups(g);
       setMembers(m);
       setHolidays(h);
+      setDifferentials(diffs);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -201,6 +224,87 @@ export default function TeamTab() {
     setConfirmRemoveMember(false);
   };
 
+  const openAddDifferential = () => {
+    setEditingDiff(null);
+    setDiffName("");
+    setDiffTrigger("holiday");
+    setDiffAmountType("base_plus");
+    setDiffAmount(2);
+    setDiffHolidayDate(holidays[0]?.holiday_date ?? "");
+    setDiffStartTime("18:00");
+    setDiffEndTime("22:00");
+    setDiffDays(new Set());
+    setDiffError("");
+    setShowDiffModal(true);
+  };
+
+  const openEditDifferential = (diff: PayDifferential) => {
+    setEditingDiff(diff);
+    setDiffName(diff.name);
+    setDiffTrigger(diff.trigger_type);
+    setDiffAmountType(diff.amount_type);
+    setDiffAmount(diff.amount);
+    setDiffHolidayDate(diff.holiday_date ?? "");
+    setDiffStartTime(diff.start_time?.slice(0, 5) || "18:00");
+    setDiffEndTime(diff.end_time?.slice(0, 5) || "22:00");
+    setDiffDays(new Set(diff.days_of_week ?? []));
+    setDiffError("");
+    setShowDiffModal(true);
+  };
+
+  const saveDifferential = async () => {
+    if (!canEdit || diffBusy) return;
+    const name = diffName.trim();
+    if (!name) { setDiffError("Give the differential a name."); return; }
+    if (diffTrigger === "holiday" && !diffHolidayDate) { setDiffError("Pick a company holiday."); return; }
+    if (diffTrigger === "day" && diffDays.size === 0) { setDiffError("Pick at least one day of the week."); return; }
+    setDiffBusy(true);
+    setDiffError("");
+    try {
+      const input = {
+        name,
+        trigger_type: diffTrigger,
+        amount_type: diffAmountType,
+        amount: diffAmount,
+        holiday_date: diffTrigger === "holiday" ? diffHolidayDate : null,
+        start_time: diffTrigger === "shift" ? diffStartTime : null,
+        end_time: diffTrigger === "shift" ? diffEndTime : null,
+        days_of_week: diffTrigger === "day" ? Array.from(diffDays).sort((a, b) => a - b) : null,
+        enabled: editingDiff ? editingDiff.enabled : true,
+      };
+      if (editingDiff) {
+        const saved = await data.updatePayDifferential(editingDiff.id, input);
+        await data.logChange(`Updated pay differential "${saved.name}"`, "Differential", "Admin", siteId);
+        setDifferentials((prev) => prev.map((d) => (d.id === saved.id ? saved : d)));
+      } else {
+        const saved = await data.createPayDifferential(siteId, input);
+        setDifferentials((prev) => [...prev, saved]);
+      }
+      setShowDiffModal(false);
+    } catch (e) {
+      setDiffError(String((e as Error).message ?? e));
+    } finally {
+      setDiffBusy(false);
+    }
+  };
+
+  const toggleDifferentialEnabled = async (diff: PayDifferential) => {
+    if (!canEdit) return;
+    try {
+      await data.setPayDifferentialEnabled(diff.id, !diff.enabled);
+      setDifferentials((prev) => prev.map((d) => (d.id === diff.id ? { ...d, enabled: !diff.enabled } : d)));
+    } catch (e) { setError(String(e)); }
+  };
+
+  const handleDeleteDifferential = async () => {
+    if (!confirmDeleteDiff || !canEdit) return;
+    try {
+      await data.deletePayDifferential(confirmDeleteDiff.id, confirmDeleteDiff.name, siteId);
+      setDifferentials((prev) => prev.filter((d) => d.id !== confirmDeleteDiff.id));
+      setConfirmDeleteDiff(null);
+    } catch (e) { setError(String(e)); }
+  };
+
   const holidayByDate = (dateISO: string) => holidays.find((h) => h.holiday_date === dateISO);
 
   const toggleHoliday = async (date: Date) => {
@@ -265,6 +369,16 @@ export default function TeamTab() {
   const upcomingHolidays = holidays
     .filter((h) => new Date(h.holiday_date + "T00:00:00") >= new Date(new Date().toDateString()))
     .slice(0, 6);
+
+  const diffTriggerLabel: Record<DifferentialTrigger, string> = {
+    holiday: "Holiday",
+    shift: "By shift",
+    day: "By day",
+  };
+  const diffAmountLabel = (d: PayDifferential) =>
+    d.amount_type === "rate_plus_percent"
+      ? `+${d.amount}% of hourly rate`
+      : `+${d.amount}/hr`;
 
   if (loading) return <div className="page"><p>Loading...</p></div>;
 
@@ -411,6 +525,65 @@ export default function TeamTab() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Pay Differentials Section */}
+      <div className="team-mgmt-section">
+        <div className="team-mgmt-header">
+          <h3>Pay Differentials</h3>
+          <div className="holiday-header-actions">
+            <Button icon="plus" onClick={openAddDifferential} disabled={!canEdit}>New differential</Button>
+            <span className="team-group-count">{differentials.filter((d) => d.enabled).length} active</span>
+          </div>
+        </div>
+        <p className="holiday-cal-hint" style={{ marginBottom: "10px" }}>
+          Differentials add pay automatically when a scheduled shift matches — a company holiday, a time
+          frame (e.g. evenings), or days of the week. They are included in the Staffing Matrix labor
+          spend projection. For one-off cases, use the per-shift premium pay option in the matrix, which
+          takes precedence over differentials.
+        </p>
+        <div className="diff-list">
+          {differentials.length === 0 && (
+            <p className="team-empty">No differentials defined yet. Add one for holidays, evenings, weekends, or any recurring pay boost.</p>
+          )}
+          {differentials.map((d) => {
+            const holiday = d.holiday_date ? holidays.find((h) => h.holiday_date === d.holiday_date) : null;
+            return (
+              <div key={d.id} className={`diff-item ${d.enabled ? "" : "disabled"}`}>
+                <button
+                  className={`diff-toggle ${d.enabled ? "on" : ""}`}
+                  onClick={() => toggleDifferentialEnabled(d)}
+                  title={d.enabled ? "Click to disable" : "Click to enable"}
+                  aria-pressed={d.enabled}
+                >
+                  <span className="diff-toggle-knob" />
+                </button>
+                <div className="diff-item-main" onClick={() => canEdit && openEditDifferential(d)}>
+                  <strong>{d.name}</strong>
+                  <span className="diff-item-meta">
+                    {diffTriggerLabel[d.trigger_type]}
+                    {d.trigger_type === "holiday" && holiday ? ` — ${holiday.name} (${new Date(d.holiday_date! + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })})` : d.trigger_type === "holiday" ? ` — ${d.holiday_date}` : ""}
+                    {d.trigger_type === "shift" ? ` — ${d.start_time?.slice(0, 5)}–${d.end_time?.slice(0, 5)}` : ""}
+                    {d.trigger_type === "day" ? ` — ${differentialLabel(d)}` : ""}
+                    {" · "}{diffAmountLabel(d)}
+                  </span>
+                </div>
+                <button className="team-chip-delete" onClick={() => setConfirmDeleteDiff(d)} title="Delete differential">
+                  <Icon name="x" size={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {confirmDeleteDiff && (
+          <ConfirmBanner
+            message={<>Delete the <strong>{confirmDeleteDiff.name}</strong> differential? Scheduled shifts will no longer receive this pay boost.</>}
+            onCancel={() => setConfirmDeleteDiff(null)}
+            onConfirm={handleDeleteDifferential}
+            cancelLabel="Keep it"
+            confirmLabel="Yes, delete"
+          />
+        )}
       </div>
 
       {/* Member Search */}
@@ -788,6 +961,103 @@ export default function TeamTab() {
                 </div>
               );
             })}
+          </div>
+        </Modal>
+      )}
+
+      {showDiffModal && (
+        <Modal
+          title={editingDiff ? "Edit Differential" : "New Differential"}
+          subtitle="Automatically adds extra pay to shifts that match the trigger."
+          onClose={() => setShowDiffModal(false)}
+          footer={
+            <>
+              <div />
+              <div className="modal-actions-right">
+                <Button onClick={() => setShowDiffModal(false)}>Cancel</Button>
+                <Button variant="primary" icon="check" onClick={saveDifferential} disabled={diffBusy}>
+                  {diffBusy ? "Saving…" : editingDiff ? "Save Changes" : "Create Differential"}
+                </Button>
+              </div>
+            </>
+          }
+        >
+          {diffError && <div className="error-banner"><Icon name="alert" size={14} /> {diffError}</div>}
+          <label>Differential Name
+            <input
+              placeholder='e.g. "Holiday differential", "Evening diff"'
+              value={diffName}
+              onChange={(e) => setDiffName(e.target.value)}
+              autoFocus
+            />
+          </label>
+          <label>Applies When
+            <select value={diffTrigger} onChange={(e) => setDiffTrigger(e.target.value as DifferentialTrigger)}>
+              <option value="holiday">On a company holiday</option>
+              <option value="shift">By shift time frame</option>
+              <option value="day">By day of the week</option>
+            </select>
+          </label>
+          {diffTrigger === "holiday" && (
+            <label>Company Holiday
+              {holidays.length === 0 ? (
+                <span className="diff-field-hint">No company holidays defined yet — mark holidays on the calendar above first.</span>
+              ) : (
+                <select value={diffHolidayDate} onChange={(e) => setDiffHolidayDate(e.target.value)}>
+                  {holidays.map((h) => (
+                    <option key={h.id} value={h.holiday_date}>
+                      {h.name} — {new Date(h.holiday_date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <span className="diff-field-hint">Each holiday gets its own differential, so you can set a different amount for each one.</span>
+            </label>
+          )}
+          {diffTrigger === "shift" && (
+            <div className="form-row-2">
+              <label>Time Frame Start
+                <input type="time" value={diffStartTime} onChange={(e) => setDiffStartTime(e.target.value)} />
+              </label>
+              <label>Time Frame End
+                <input type="time" value={diffEndTime} onChange={(e) => setDiffEndTime(e.target.value)} />
+              </label>
+              <span className="diff-field-hint">Any scheduled shift that overlaps this time frame receives the differential.</span>
+            </div>
+          )}
+          {diffTrigger === "day" && (
+            <div className="diff-days-row">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, dow) => (
+                <button
+                  key={dow}
+                  className={`diff-day-chip ${diffDays.has(dow) ? "active" : ""}`}
+                  onClick={() => setDiffDays((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(dow)) next.delete(dow); else next.add(dow);
+                    return next;
+                  })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="form-row-2">
+            <label>Amount Type
+              <select value={diffAmountType} onChange={(e) => setDiffAmountType(e.target.value as DifferentialAmountType)}>
+                <option value="base_plus">Flat amount ($/hr added)</option>
+                <option value="rate_plus_percent">Percent of hourly rate</option>
+              </select>
+            </label>
+            <label>{diffAmountType === "rate_plus_percent" ? "Percent (%)" : "Amount ($/hr)"}
+              <input
+                type="number"
+                min="0"
+                step={diffAmountType === "rate_plus_percent" ? "1" : "0.25"}
+                value={diffAmount}
+                onChange={(e) => setDiffAmount(Number(e.target.value) || 0)}
+              />
+            </label>
           </div>
         </Modal>
       )}

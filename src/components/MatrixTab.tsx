@@ -1,11 +1,12 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Fragment } from "react";
-import type { AssignmentGroup, TeamMember, ShiftAssignment, VolumePlan, FteBudget, PublishedState, ViewType, MatrixMode, ShiftStatus, PremiumPayType, CompanyHoliday, VolumeDataPoint, ScheduleTemplate } from "../lib/types";
+import type { AssignmentGroup, TeamMember, ShiftAssignment, VolumePlan, FteBudget, PublishedState, ViewType, MatrixMode, ShiftStatus, PremiumPayType, CompanyHoliday, VolumeDataPoint, ScheduleTemplate, PayDifferential } from "../lib/types";
 import * as data from "../lib/data";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { Icon, Button, Modal } from "./ui";
 import { parseFile, readFileToSheets, computeVolumeRecommendation } from "../lib/volumeImport";
+import { matchingDifferential, differentialHourlyRate } from "../lib/differentials";
 import {
   GROUP_COLORS, getDateRange, formatDateRange, formatDateISO, addDays,
   dayNames, isWeekend, generateHourLabels, hourLabel, formatHour24, slotEndForHour,
@@ -35,6 +36,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
   const [fteBudgets, setFteBudgets] = useState<Record<string, FteBudget>>({});
   const [publishedStates, setPublishedStates] = useState<Record<string, PublishedState>>({});
   const [holidays, setHolidays] = useState<CompanyHoliday[]>([]);
+  const [differentials, setDifferentials] = useState<PayDifferential[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -149,10 +151,16 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
   const loadAll = useCallback(async () => {
     if (!siteId) return;
     try {
-      const [g, m, holidays] = await Promise.all([data.fetchGroups(siteId), data.fetchAllMembers(siteId), data.fetchCompanyHolidays(siteId)]);
+      const [g, m, holidays, diffs] = await Promise.all([
+        data.fetchGroups(siteId),
+        data.fetchAllMembers(siteId),
+        data.fetchCompanyHolidays(siteId),
+        data.fetchPayDifferentials(siteId).catch(() => [] as PayDifferential[]),
+      ]);
       setGroups(g);
       setMembers(m);
       setHolidays(holidays);
+      setDifferentials(diffs);
       if (g.length > 0 && !selectedGroup) setSelectedGroup(g[0].id);
 
       // Load volume plans, FTE budgets, published states for all groups
@@ -438,9 +446,10 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
     return baseRate;
   };
 
-  // Calculate labor spend for current group
-  const laborSpend = useMemo(() => {
+  // Calculate labor spend for current group (includes automatic pay differentials)
+  const laborSpendCalc = useMemo(() => {
     let total = 0;
+    let diffTotal = 0;
     for (const member of groupMembers) {
       const weekCount = Math.ceil(dates.length / 7);
       let memberTotal = 0;
@@ -452,9 +461,11 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
           const shift = getMemberShiftForDate(member.id, dateISO);
           if ((shift.status === "Scheduled" || shift.status === "Premium Pay") && shift.start && shift.end) {
             const a = getMemberAssignment(member.id, dateISO);
-            const rate = effectiveRate(a, member);
+            const diff = a ? matchingDifferential(differentials, a) : null;
+            const rate = diff ? differentialHourlyRate(diff, member.hourly_rate || 0) : effectiveRate(a, member);
             const dur = Math.max(0, shiftDuration(shift.start, shift.end) - (a?.shift_override_break != null ? a.shift_override_break : member.daily_unpaid_break));
             memberTotal += rate * dur;
+            if (diff) diffTotal += (rate - (member.hourly_rate || 0)) * dur;
             weekHours += dur;
           }
         }
@@ -467,8 +478,10 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
       }
       total += memberTotal;
     }
-    return Math.round(total * 100) / 100;
-  }, [groupMembers, assignments, dates]);
+    return { total: Math.round(total * 100) / 100, differential: Math.round(diffTotal * 100) / 100 };
+  }, [groupMembers, assignments, dates, differentials]);
+  const laborSpend = laborSpendCalc.total;
+  const laborSpendDifferential = laborSpendCalc.differential;
 
   // Cross-group totals — total hours across ALL teams, divided by weeks in the period
   const allGroupsFte = useMemo(() => {
@@ -1385,7 +1398,7 @@ export default function MatrixTab({ toast, viewType, setViewType, rangeStart, se
             <article className="metric">
               <div className="metric-top"><span>Labor Spend</span></div>
               <div className="metric-value">${laborSpend.toLocaleString()}</div>
-              <small>Including OT & premium pay</small>
+              <small>Including OT, premium pay{laborSpendDifferential > 0 ? ` & differentials (+${laborSpendDifferential.toLocaleString()})` : ""}</small>
             </article>
             <article className="metric">
               <div className="metric-top"><span>Posted</span><Icon name="check" size={16} /></div>
